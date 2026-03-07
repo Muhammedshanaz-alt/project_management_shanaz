@@ -241,3 +241,8 @@ app_license = "mit"
 # default_log_clearing_doctypes = {
 # 	"Logging DocType Name": 30  # days to retain logs
 # }
+scheduler_events = {
+    "daily": [
+        "project_management_shanaz.project_management.doctype.project_job_contract.project_job_contract.send_contract_expiry_reminders"
+    ]
+}

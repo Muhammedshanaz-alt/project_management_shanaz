@@ -36,13 +36,13 @@
   {
    "fieldname": "warehouse",
    "fieldtype": "Link",
+   "in_list_view": 1,
    "label": "Warehouse",
    "options": "Warehouse"
   },
   {
    "fieldname": "available_stock",
    "fieldtype": "Float",
-   "in_list_view": 1,
    "label": "Available Stock"
   },
   {
@@ -60,7 +60,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-03-06 13:34:52.338827",
+ "modified": "2026-03-07 12:30:07.409472",
  "modified_by": "Administrator",
  "module": "Project Management",
  "name": "Material Requirement",

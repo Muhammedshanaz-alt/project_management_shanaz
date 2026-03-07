@@ -1,0 +1,68 @@
+{
+ "add_total_row": 1,
+ "add_translate_data": 0,
+ "columns": [],
+ "creation": "2026-03-06 20:17:09.311233",
+ "disabled": 0,
+ "docstatus": 0,
+ "doctype": "Report",
+ "filters": [
+  {
+   "fieldname": "project_manager",
+   "fieldtype": "Link",
+   "label": "Project Manager",
+   "mandatory": 0,
+   "options": "User",
+   "wildcard_filter": 0
+  },
+  {
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "label": "From Date",
+   "mandatory": 0,
+   "wildcard_filter": 0
+  },
+  {
+   "fieldname": "to_date",
+   "fieldtype": "Date",
+   "label": "To Date",
+   "mandatory": 0,
+   "wildcard_filter": 0
+  },
+  {
+   "fieldname": "project_category",
+   "fieldtype": "Select",
+   "label": "Project Category",
+   "mandatory": 0,
+   "options": "Interior\nExterior\nInfrastructure\nElectrical\nMechanical",
+   "wildcard_filter": 0
+  },
+  {
+   "fieldname": "workflow_state",
+   "fieldtype": "Select",
+   "label": "Status",
+   "mandatory": 0,
+   "options": "Draft\nSubmitted\nReviewed\nFinance Approved \nFinal Approved\nRejected",
+   "wildcard_filter": 0
+  }
+ ],
+ "idx": 0,
+ "is_standard": "Yes",
+ "letterhead": null,
+ "modified": "2026-03-07 01:09:06.960712",
+ "modified_by": "Administrator",
+ "module": "Project Management",
+ "name": "Project Contract Performance",
+ "owner": "Administrator",
+ "prepared_report": 0,
+ "query": "SELECT\n    pjc.name AS `Project`,\n    pjc.customer AS `Customer`,\n    pjc.project_manager AS `Project Manager`,\n    pjc.net_total AS `Net Total`,\n    pjc.grand_total AS `Grand Total`,\n    pjc.workflow_state AS `Status`,\n    pjc.duration AS `Duration (Days)`\nFROM\n    `tabProject Job Contract` pjc\nORDER BY\n    pjc.creation DESC",
+ "ref_doctype": "Project Job Contract",
+ "report_name": "Project Contract Performance",
+ "report_type": "Query Report",
+ "roles": [
+  {
+   "role": "System Manager"
+  }
+ ],
+ "timeout": 0
+}

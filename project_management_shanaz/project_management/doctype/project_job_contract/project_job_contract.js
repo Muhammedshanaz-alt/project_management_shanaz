@@ -8,29 +8,102 @@
 // });
 frappe.ui.form.on('Project Job Contract', {
 
-    refresh: function(frm) {
-        if (frm.doc.workflow_state === "Final Approved") {
-            frm.add_custom_button('Create Sales Order', function() {
-                frappe.call({
-                    method: "project_management_shanaz.project_management.doctype.project_job_contract.project_job_contract.create_sales_order",
-                    args: { docname: frm.doc.name },
-                    callback: function(r) {
-                        frappe.msgprint("Sales Order Created Successfully");
-                    }
-                });
-            });
+refresh: function(frm) {
+    if (frm.doc.workflow_state === "Final Approved") {
 
-            frm.add_custom_button('Create Project', function() {
-                frappe.call({
-                    method: "project_management_shanaz.project_management.doctype.project_job_contract.project_job_contract.create_project",
-                    args: { docname: frm.doc.name },
-                    callback: function(r) {
-                        frappe.msgprint("Project Created Successfully");
+        // ── Check what's already created ──
+        frappe.call({
+            method: "project_management_shanaz.project_management.doctype.project_job_contract.project_job_contract.check_creation_status",
+            args: { docname: frm.doc.name },
+            callback: function(r) {
+                if (r.message) {
+                    let so_exists = r.message.so_exists;
+                    let project_exists = r.message.project_exists;
+
+                    // ── Show Create Sales Order only if not created ──
+                    if (!so_exists) {
+                        frm.add_custom_button('Create Sales Order', function() {
+                            frappe.call({
+                                method: "project_management_shanaz.project_management.doctype.project_job_contract.project_job_contract.create_sales_order",
+                                args: { docname: frm.doc.name },
+                                callback: function(r) {
+                                    frappe.msgprint("Sales Order Created Successfully");
+                                    frm.refresh(); // ← refresh to hide button
+                                }
+                            });
+                        });
+                    } else {
+                        // Show linked Sales Order button
+                        frm.add_custom_button('View Sales Order', function() {
+                            frappe.set_route('Form', 'Sales Order', so_exists);
+                        });
                     }
-                });
-            });
-        }
-    },
+
+                    // ── Show Create Project only if not created ──
+                    if (!project_exists) {
+                        frm.add_custom_button('Create Project', function() {
+                            frappe.call({
+                                method: "project_management_shanaz.project_management.doctype.project_job_contract.project_job_contract.create_project",
+                                args: { docname: frm.doc.name },
+                                callback: function(r) {
+                                    frappe.msgprint("Project Created Successfully");
+                                    frm.refresh(); // ← refresh to hide button
+                                }
+                            });
+                        });
+                    } else {
+                        // Show linked Project button
+                        frm.add_custom_button('View Project', function() {
+                            frappe.set_route('Form', 'Project', project_exists);
+                        });
+                    }
+
+                    // ── View Stock Shortage always visible ──
+                    frm.add_custom_button('View Stock Shortage', function() {
+                        let rows = frm.doc.material_requirement || [];
+                        if (!rows.length) {
+                            frappe.msgprint("No material requirements found.");
+                            return;
+                        }
+
+                        let table_rows = rows.map(row => `
+                            <tr>
+                                <td>${row.item || ''}</td>
+                                <td>${row.warehouse || ''}</td>
+                                <td>${row.required_qty || 0}</td>
+                                <td>${row.available_stock || 0}</td>
+                                <td>${row.reserved_qty || 0}</td>
+                                <td style="color:${(row.shortage_qty > 0) ? 'red' : 'green'}">
+                                    ${row.shortage_qty || 0}
+                                </td>
+                            </tr>
+                        `).join('');
+
+                        frappe.msgprint({
+                            title: 'Stock Shortage Report',
+                            message: `
+                                <table class="table table-bordered">
+                                    <thead>
+                                        <tr>
+                                            <th>Item</th>
+                                            <th>Warehouse</th>
+                                            <th>Required Qty</th>
+                                            <th>Available Stock</th>
+                                            <th>Reserved Qty</th>
+                                            <th>Shortage Qty</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>${table_rows}</tbody>
+                                </table>
+                            `,
+                            wide: true
+                        });
+                    });
+                }
+            }
+        });
+    }
+},
 
     customer: function(frm) {
         if (!frm.doc.customer) {
@@ -117,18 +190,21 @@ function calculate_totals(frm){
     let total_qty = 0;
 
     frm.doc.project_job_items.forEach(function(row){
-
         total_amount += row.amount || 0;
         total_discount += row.discount || 0;
         total_qty += row.quantity || 0;
-
     });
+
+    let net_total = total_amount - total_discount;
+    let vat = net_total * 0.05;          // ← 5% VAT
+    let grand_total = net_total + vat;   // ← Net Total + VAT
 
     frm.set_value("total_amount", total_amount);
     frm.set_value("total_discount", total_discount);
     frm.set_value("total_quantity", total_qty);
-    frm.set_value("net_total", total_amount - total_discount);
-    frm.set_value("grand_total", total_amount - total_discount);
+    frm.set_value("net_total", net_total);
+    frm.set_value("vat", vat);           // ← set VAT
+    frm.set_value("grand_total", grand_total); // ← set Grand Total
 
 }
 

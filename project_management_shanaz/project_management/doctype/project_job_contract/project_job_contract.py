@@ -13,6 +13,15 @@ class ProjectJobContract(Document):
 		self.calculate_stock()
 
 
+	def on_update(self):                        
+		if self.workflow_state == "Final Approved":
+			frappe.enqueue(
+				"project_management_shanaz.project_management.doctype.project_job_contract.project_job_contract.calculate_material_shortage_bg",
+				docname=self.name,
+				queue="long"
+			)
+
+
 
 	# DATE VALIDATION
 
@@ -84,7 +93,8 @@ class ProjectJobContract(Document):
 		self.total_amount = total_amount
 		self.total_discount = total_discount
 		self.net_total = total_amount - total_discount
-		self.grand_total = self.net_total
+		self.vat = self.net_total * 0.05
+		self.grand_total = self.net_total + self.vat
 
 
 	
@@ -174,49 +184,184 @@ def get_customer_details(customer):
 
 
 
-# CREATE SALES ORDER
-
 @frappe.whitelist()
 def create_sales_order(docname):
-	today=nowdate()
+    today = nowdate()
 
-	doc = frappe.get_doc("Project Job Contract", docname)
+    doc = frappe.get_doc("Project Job Contract", docname)
 
-	so = frappe.new_doc("Sales Order")
-	so.customer = doc.customer
+    # ── Check if already exists ──
+    existing = frappe.db.sql("""
+        SELECT name FROM `tabSales Order`
+        WHERE title = %s AND docstatus != 2
+        LIMIT 1
+    """, docname)
 
-	for row in doc.project_job_items:
-		so.append("items", {
-			"item_code": row.item_code,
-			"qty": row.quantity,
-			"rate": row.rate,
-			"delivery_date":today,
-			
-		})
+    if existing:
+        frappe.msgprint(f"Sales Order {existing[0][0]} already exists for this contract.")
+        return
 
-	so.insert()
+    default_warehouse = frappe.db.get_single_value("Stock Settings", "default_warehouse")
 
-	frappe.msgprint("Sales Order Created")
+    so = frappe.new_doc("Sales Order")
+    so.customer = doc.customer
+    so.delivery_date = today
+    so.title = docname
 
+    for row in doc.project_job_items:
+        so.append("items", {
+            "item_code": row.item_code,
+            "qty": row.quantity,
+            "rate": row.rate,
+            "delivery_date": today,
+            "warehouse": default_warehouse or ""
+        })
 
+    so.insert(ignore_mandatory=True)
+    frappe.db.commit()
+    frappe.msgprint("Sales Order Created Successfully")
 
-# CREATE PROJECT
 
 @frappe.whitelist()
 def create_project(docname):
 
     doc = frappe.get_doc("Project Job Contract", docname)
 
-    project = frappe.new_doc("Project")
+    # ── Check if already exists ──
+    existing = frappe.db.sql("""
+        SELECT name FROM `tabProject`
+        WHERE project_name = %s
+        LIMIT 1
+    """, docname)
 
-    # Use the contract name as project name if no separate project_name field exists
-    project.project_name = doc.project_name or doc.name
+    if existing:
+        frappe.msgprint(f"Project {existing[0][0]} already exists for this contract.")
+        return
+
+    project = frappe.new_doc("Project")
+    project.project_name = docname
     project.expected_start_date = doc.start_date
     project.expected_end_date = doc.end_date
     project.customer = doc.customer
 
-    project.flags.ignore_mandatory = True   # ← prevents validation errors on insert
+    project.flags.ignore_mandatory = True
     project.insert(ignore_permissions=True)
 
     frappe.db.commit()
-    frappe.msgprint("Project Created")
+    frappe.msgprint("Project Created Successfully")
+
+
+@frappe.whitelist()
+def check_creation_status(docname):
+    # Check if Sales Order exists
+    so_exists = frappe.db.sql("""
+        SELECT name FROM `tabSales Order`
+        WHERE title = %s AND docstatus != 2
+        LIMIT 1
+    """, docname)
+
+    # Check if Project exists
+    project_exists = frappe.db.sql("""
+        SELECT name FROM `tabProject`
+        WHERE project_name = %s
+        LIMIT 1
+    """, docname)
+
+    return {
+        "so_exists": so_exists[0][0] if so_exists else None,
+        "project_exists": project_exists[0][0] if project_exists else None
+    }
+
+
+
+
+
+
+
+# BACKGROUND JOB - Calculate material shortage
+
+def calculate_material_shortage_bg(docname):
+    frappe.set_user("Administrator")
+    
+    rows = frappe.db.get_all(
+        "Material Requirement",
+        filters={"parent": docname},
+        fields=["name", "item", "warehouse", "required_qty"]
+    )
+
+    for row in rows:
+        if not row.item or not row.warehouse:
+            continue
+
+        bin_data = frappe.db.get_value(
+            "Bin",
+            {"item_code": row.item, "warehouse": row.warehouse},
+            ["actual_qty", "reserved_qty"],
+            as_dict=True
+        )
+
+        available_stock = bin_data.actual_qty or 0 if bin_data else 0
+        reserved_qty = bin_data.reserved_qty or 0 if bin_data else 0
+        shortage_qty = max((row.required_qty or 0) - available_stock, 0)
+
+        frappe.db.sql("""
+            UPDATE `tabMaterial Requirement`
+            SET available_stock = %s,
+                reserved_qty = %s,
+                shortage_qty = %s
+            WHERE name = %s
+        """, (available_stock, reserved_qty, shortage_qty, row.name))
+
+    frappe.db.commit()
+
+
+# SCHEDULED JOB - Daily reminder for contracts ending in 7 days
+
+def send_contract_expiry_reminders():
+    from frappe.utils import today, add_days
+
+    target_date = add_days(today(), 7)
+
+    contracts = frappe.db.get_all(
+        "Project Job Contract",
+        filters={
+            "end_date": target_date,
+            "workflow_state": "Final Approved"
+        },
+        fields=["name", "project_name", "end_date", "project_manager", "supervisor", "customer"]
+    )
+
+    for contract in contracts:
+        recipients = []
+
+        # Get Project Manager email
+        if contract.project_manager:
+            pm_email = frappe.db.get_value("User", contract.project_manager, "email")
+            if pm_email:
+                recipients.append(pm_email)
+
+        # Get Supervisor email
+        if contract.supervisor:
+            sv_email = (
+                frappe.db.get_value("Employee", contract.supervisor, "prefered_email") or
+                frappe.db.get_value("Employee", contract.supervisor, "company_email")
+            )
+            if sv_email:
+                recipients.append(sv_email)
+
+        if recipients:
+            frappe.sendmail(
+                recipients=recipients,
+                subject=f"Contract Expiry Reminder: {contract.name}",
+                message=f"""
+                    <p>Dear Team,</p>
+                    <p>This is a reminder that the following contract is ending in <strong>7 days</strong>:</p>
+                    <ul>
+                        <li><strong>Contract:</strong> {contract.name}</li>
+                        <li><strong>Project:</strong> {contract.project_name}</li>
+                        <li><strong>Customer:</strong> {contract.customer}</li>
+                        <li><strong>End Date:</strong> {contract.end_date}</li>
+                    </ul>
+                    <p>Please take necessary action.</p>
+                """
+            )
