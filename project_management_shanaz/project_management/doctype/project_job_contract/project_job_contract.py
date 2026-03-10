@@ -184,13 +184,14 @@ def get_customer_details(customer):
 
 
 
+# Sales order creation
 @frappe.whitelist()
 def create_sales_order(docname):
     today = nowdate()
 
     doc = frappe.get_doc("Project Job Contract", docname)
 
-    # ── Check if already exists ──
+    #  Check if already exists 
     existing = frappe.db.sql("""
         SELECT name FROM `tabSales Order`
         WHERE title = %s AND docstatus != 2
@@ -222,12 +223,16 @@ def create_sales_order(docname):
     frappe.msgprint("Sales Order Created Successfully")
 
 
+
+
+
+# Project Creation
 @frappe.whitelist()
 def create_project(docname):
 
     doc = frappe.get_doc("Project Job Contract", docname)
 
-    # ── Check if already exists ──
+    #  Check if already exists 
     existing = frappe.db.sql("""
         SELECT name FROM `tabProject`
         WHERE project_name = %s
@@ -249,6 +254,8 @@ def create_project(docname):
 
     frappe.db.commit()
     frappe.msgprint("Project Created Successfully")
+
+
 
 
 @frappe.whitelist()

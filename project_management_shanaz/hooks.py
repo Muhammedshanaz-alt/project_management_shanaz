@@ -246,3 +246,31 @@ scheduler_events = {
         "project_management_shanaz.project_management.doctype.project_job_contract.project_job_contract.send_contract_expiry_reminders"
     ]
 }
+
+
+fixtures = [
+    {
+        "dt": "Workflow",
+        "filters": [
+            ["name", "in", ["Project Job Contract"]]
+        ]
+    },
+    {
+        "dt": "Workflow State",
+        "filters": [
+            ["name", "in", ["Draft", "Submitted", "Reviewed", "Finance Approved", "Final Approved", "Rejected"]]
+        ]
+    },
+    {
+        "dt": "Workflow Action Master",
+        "filters": [
+            ["name", "in", ["Submit for Review", "Review", "Finance Approval", "Final Approval", "Reject"]]
+        ]
+    },
+    {
+        "dt": "Role",
+        "filters": [
+            ["name", "in", ["Estimator", "Reviewer", "Finance Manager", "Project Director"]]
+        ]
+    },
+]
